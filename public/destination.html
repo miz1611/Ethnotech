@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Destination — WanderLust</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <nav class="navbar"><div class="container"><a href="/index.html" class="navbar-brand"><span>✈️</span> WanderLust</a><div class="nav-links" id="main-nav"></div></div></nav>
+
+  <div id="dest-hero" class="dest-hero">
+    <img id="dest-img" class="dest-hero-img" src="" alt="">
+    <div class="dest-hero-overlay"></div>
+    <div class="dest-hero-content">
+      <div id="dest-location" class="card-location" style="color:#fff;font-size:0.9rem"></div>
+      <h1 id="dest-name" style="color:#fff;margin-bottom:8px"></h1>
+      <div id="dest-rating" class="card-rating" style="font-size:1rem"></div>
+    </div>
+  </div>
+
+  <section class="page-content" style="padding-top:40px">
+    <div class="container">
+      <div class="booking-grid">
+        <div>
+          <h2 style="margin-bottom:16px">About This Destination</h2>
+          <p id="dest-desc" style="color:var(--text-secondary);line-height:1.8;font-size:1rem;margin-bottom:32px"></p>
+          <div style="display:flex;gap:24px;flex-wrap:wrap">
+            <div class="stat-card" style="flex:1;min-width:150px">
+              <div class="stat-value" id="dest-price"></div>
+              <div class="stat-label">Per Person / Night</div>
+            </div>
+            <div class="stat-card" style="flex:1;min-width:150px">
+              <div class="stat-value" id="dest-slots"></div>
+              <div class="stat-label">Slots Available</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="booking-summary">
+          <h3>Book This Trip</h3>
+          <div id="book-alert"></div>
+          <form onsubmit="goToBooking(event)">
+            <div class="form-group">
+              <label>Check-in Date</label>
+              <input type="date" id="check-in" required>
+            </div>
+            <div class="form-group">
+              <label>Check-out Date</label>
+              <input type="date" id="check-out" required>
+            </div>
+            <div class="form-group">
+              <label>Number of Travelers</label>
+              <input type="number" id="travelers" min="1" max="20" value="1" required>
+            </div>
+            <div class="summary-row total">
+              <span class="label">Estimated Total</span>
+              <span id="est-total">$0.00</span>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block" style="margin-top:20px">
+              Continue to Booking →
+            </button>
+          </form>
+        </div>
+      </div>
+      <!-- Reviews Section (XSS vulnerable - renders innerHTML without sanitization) -->
+      <div style="margin-top:48px">
+        <h2 style="margin-bottom:24px">Traveler Reviews</h2>
+
+        <div class="form-container" style="max-width:100%;margin-bottom:32px">
+          <h3 style="margin-bottom:16px;font-family:'Playfair Display',serif">Leave a Review</h3>
+          <div class="form-group">
+            <label>Your Name</label>
+            <input type="text" id="review-name" placeholder="Enter your name">
+          </div>
+          <div class="form-group">
+            <label>Rating</label>
+            <select id="review-rating" style="width:100%;padding:12px 16px;border-radius:var(--radius-md);border:1px solid var(--border-glass);background:var(--bg-glass);color:var(--text-primary);font-family:'Inter',sans-serif">
+              <option value="5">★★★★★ (5)</option>
+              <option value="4">★★★★☆ (4)</option>
+              <option value="3">★★★☆☆ (3)</option>
+              <option value="2">★★☆☆☆ (2)</option>
+              <option value="1">★☆☆☆☆ (1)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Your Review</label>
+            <textarea id="review-comment" rows="3" placeholder="Share your experience..." style="width:100%;padding:12px 16px;border-radius:var(--radius-md);border:1px solid var(--border-glass);background:var(--bg-glass);color:var(--text-primary);font-family:'Inter',sans-serif;resize:vertical"></textarea>
+          </div>
+          <button class="btn btn-primary" onclick="submitReview()">Submit Review</button>
+        </div>
+
+        <div id="reviews-list"><div class="spinner"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer"><div class="container"><p>© 2026 WanderLust Travel</p></div></footer>
+
+  <script src="/js/api.js"></script>
+  <script>
+    let destination = null;
+    const params = new URLSearchParams(window.location.search);
+    const destId = params.get('id');
+
+    async function loadDestination() {
+      if (!destId) { window.location.href = '/index.html'; return; }
+      try {
+        destination = await apiFetch(`/destinations/${destId}`);
+        document.title = `${destination.name} — WanderLust`;
+        document.getElementById('dest-img').src = destination.image_url;
+        document.getElementById('dest-name').textContent = destination.name;
+        document.getElementById('dest-location').innerHTML = `📍 ${destination.location}`;
+        document.getElementById('dest-rating').innerHTML = `${renderStars(destination.rating)} ${destination.rating}`;
+        document.getElementById('dest-desc').textContent = destination.description;
+        document.getElementById('dest-price').textContent = formatPrice(destination.price_per_person);
+        document.getElementById('dest-slots').textContent = destination.available_slots;
+
+        // Set min dates
+        const today = new Date().toISOString().split('T')[0];
+        document.getElementById('check-in').min = today;
+        document.getElementById('check-in').value = today;
+        const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+        document.getElementById('check-out').min = tomorrow;
+        document.getElementById('check-out').value = tomorrow;
+        updateEstimate();
+      } catch (err) {
+        document.querySelector('.page-content .container').innerHTML =
+          `<div class="empty-state"><div class="icon">😕</div><p>${err.message}</p><a href="/index.html" class="btn btn-primary">Browse Destinations</a></div>`;
+      }
+    }
+
+    function updateEstimate() {
+      if (!destination) return;
+      const ci = new Date(document.getElementById('check-in').value);
+      const co = new Date(document.getElementById('check-out').value);
+      const t = parseInt(document.getElementById('travelers').value) || 1;
+      const nights = Math.max(1, Math.ceil((co - ci) / 86400000));
+      const total = destination.price_per_person * t * nights;
+      document.getElementById('est-total').textContent = formatPrice(total);
+    }
+
+    ['check-in', 'check-out', 'travelers'].forEach(id =>
+      document.getElementById(id).addEventListener('change', updateEstimate)
+    );
+
+    function goToBooking(e) {
+      e.preventDefault();
+      if (!isLoggedIn()) { window.location.href = '/login.html'; return; }
+      const ci = document.getElementById('check-in').value;
+      const co = document.getElementById('check-out').value;
+      const t = document.getElementById('travelers').value;
+      window.location.href = `/booking.html?id=${destId}&check_in=${ci}&check_out=${co}&travelers=${t}`;
+    }
+
+    loadDestination();
+
+    // Reviews — XSS vulnerable: uses innerHTML to render user-supplied content
+    async function loadReviews() {
+      const list = document.getElementById('reviews-list');
+      try {
+        const reviews = await apiFetch(`/destinations/${destId}/reviews`);
+        if (reviews.length === 0) {
+          list.innerHTML = '<p style="color:var(--text-muted)">No reviews yet. Be the first to share your experience!</p>';
+          return;
+        }
+        // Stored XSS: reviewer_name and comment are rendered as innerHTML without escaping
+        list.innerHTML = reviews.map(r => `
+          <div class="booking-card" style="grid-template-columns:1fr;margin-bottom:12px">
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                <strong>${r.reviewer_name}</strong>
+                <span style="color:var(--warning)">${'★'.repeat(r.rating)}${'☆'.repeat(5-r.rating)}</span>
+              </div>
+              <p style="color:var(--text-secondary);font-size:0.9rem">${r.comment}</p>
+              <div style="font-size:0.75rem;color:var(--text-muted);margin-top:8px">${r.created_at || 'Just now'}</div>
+            </div>
+          </div>
+        `).join('');
+      } catch (err) {
+        list.innerHTML = '<p style="color:var(--text-muted)">Could not load reviews.</p>';
+      }
+    }
+
+    async function submitReview() {
+      const name = document.getElementById('review-name').value;
+      const rating = document.getElementById('review-rating').value;
+      const comment = document.getElementById('review-comment').value;
+      if (!comment.trim()) { showToast('Please write a review', 'error'); return; }
+
+      try {
+        await apiFetch(`/destinations/${destId}/reviews`, {
+          method: 'POST',
+          body: JSON.stringify({ reviewer_name: name, comment, rating: parseInt(rating) })
+        });
+        showToast('Review submitted!');
+        document.getElementById('review-name').value = '';
+        document.getElementById('review-comment').value = '';
+        loadReviews();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    // Load reviews after destination loads
+    setTimeout(loadReviews, 500);
+  </script>
+</body>
+</html>

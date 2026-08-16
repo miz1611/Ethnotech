@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Bookings — WanderLust</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <nav class="navbar"><div class="container"><a href="/index.html" class="navbar-brand"><span>✈️</span> WanderLust</a><div class="nav-links" id="main-nav"></div></div></nav>
+
+  <section class="page-content">
+    <div class="container">
+      <h1 style="margin-bottom:8px">My <span class="gradient-text">Bookings</span></h1>
+      <p style="color:var(--text-secondary);margin-bottom:32px">Manage your upcoming and past trips</p>
+
+      <div class="tabs">
+        <button class="tab active" onclick="filterBookings('all', this)">All</button>
+        <button class="tab" onclick="filterBookings('confirmed', this)">Confirmed</button>
+        <button class="tab" onclick="filterBookings('cancelled', this)">Cancelled</button>
+      </div>
+
+      <div id="bookings-list">
+        <div class="spinner"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Cancel Modal -->
+  <div id="cancel-modal" class="modal-overlay" style="display:none">
+    <div class="modal">
+      <h3>Cancel Booking?</h3>
+      <p style="color:var(--text-secondary);font-size:0.9rem">Are you sure you want to cancel this booking? This action cannot be undone.</p>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="closeModal()">Keep Booking</button>
+        <button class="btn btn-danger" id="cancel-confirm-btn" onclick="confirmCancel()">Yes, Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Modal -->
+  <div id="edit-modal" class="modal-overlay" style="display:none">
+    <div class="modal">
+      <h3>Modify Booking</h3>
+      <form onsubmit="submitEdit(event)">
+        <div class="form-group">
+          <label>Check-in</label>
+          <input type="date" id="edit-ci">
+        </div>
+        <div class="form-group">
+          <label>Check-out</label>
+          <input type="date" id="edit-co">
+        </div>
+        <div class="form-group">
+          <label>Travelers</label>
+          <input type="number" id="edit-travelers" min="1" max="20">
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <footer class="footer"><div class="container"><p>© 2026 WanderLust Travel</p></div></footer>
+
+  <script src="/js/api.js"></script>
+  <script>
+    if (!isLoggedIn()) window.location.href = '/login.html';
+
+    let allBookings = [];
+    let activeBookingId = null;
+
+    async function loadBookings() {
+      const list = document.getElementById('bookings-list');
+      try {
+        allBookings = await apiFetch('/bookings/my');
+        renderBookings(allBookings);
+      } catch (err) {
+        list.innerHTML = `<div class="alert alert-error">❌ ${err.message}</div>`;
+      }
+    }
+
+    function renderBookings(bookings) {
+      const list = document.getElementById('bookings-list');
+      if (bookings.length === 0) {
+        list.innerHTML = `<div class="empty-state"><div class="icon">🧳</div><p>No bookings yet. Time to plan your next adventure!</p><a href="/index.html" class="btn btn-primary">Explore Destinations</a></div>`;
+        return;
+      }
+      list.innerHTML = bookings.map(b => `
+        <div class="booking-card">
+          <img class="booking-card-img" src="${b.image_url}" alt="${b.destination_name}"
+               onerror="this.src='https://images.unsplash.com/photo-1488646953014-85cb44e25828?w=200'">
+          <div>
+            <div style="font-weight:600;margin-bottom:4px">${b.destination_name}</div>
+            <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:6px">📍 ${b.location}</div>
+            <div style="font-size:0.85rem;color:var(--text-secondary)">
+              ${formatDate(b.check_in)} → ${formatDate(b.check_out)} · ${b.travelers} traveler${b.travelers > 1 ? 's' : ''}
+            </div>
+            <div style="margin-top:6px">
+              <span class="booking-status status-${b.status}">${b.status}</span>
+              ${b.promo_code ? `<span class="discount-badge" style="margin-left:8px">🏷️ ${b.promo_code}</span>` : ''}
+            </div>
+          </div>
+          <div style="text-align:right">
+            <div style="font-size:1.2rem;font-weight:700;margin-bottom:8px">${formatPrice(b.total_price)}</div>
+            <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:12px">#WL-${String(b.id).padStart(5,'0')}</div>
+            ${b.status !== 'cancelled' ? `
+              <div class="booking-actions" style="display:flex;gap:8px;justify-content:flex-end">
+                <button class="btn btn-secondary btn-sm" onclick="openEdit(${b.id})">✏️ Edit</button>
+                <button class="btn btn-danger btn-sm" onclick="openCancel(${b.id})">✕ Cancel</button>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function filterBookings(status, btn) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      btn.classList.add('active');
+      if (status === 'all') renderBookings(allBookings);
+      else renderBookings(allBookings.filter(b => b.status === status));
+    }
+
+    function openCancel(id) { activeBookingId = id; document.getElementById('cancel-modal').style.display = 'flex'; }
+    function openEdit(id) {
+      activeBookingId = id;
+      const b = allBookings.find(x => x.id === id);
+      document.getElementById('edit-ci').value = b.check_in;
+      document.getElementById('edit-co').value = b.check_out;
+      document.getElementById('edit-travelers').value = b.travelers;
+      document.getElementById('edit-modal').style.display = 'flex';
+    }
+    function closeModal() {
+      document.getElementById('cancel-modal').style.display = 'none';
+      document.getElementById('edit-modal').style.display = 'none';
+      activeBookingId = null;
+    }
+
+    async function confirmCancel() {
+      try {
+        await apiFetch(`/bookings/${activeBookingId}`, { method: 'DELETE' });
+        showToast('Booking cancelled');
+        closeModal();
+        loadBookings();
+      } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    async function submitEdit(e) {
+      e.preventDefault();
+      try {
+        await apiFetch(`/bookings/${activeBookingId}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            check_in: document.getElementById('edit-ci').value,
+            check_out: document.getElementById('edit-co').value,
+            travelers: parseInt(document.getElementById('edit-travelers').value)
+          })
+        });
+        showToast('Booking updated!');
+        closeModal();
+        loadBookings();
+      } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    loadBookings();
+  </script>
+</body>
+</html>

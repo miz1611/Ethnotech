@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="WanderLust — Discover breathtaking destinations and book your dream trip with ease.">
+  <title>WanderLust — Explore the World</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <!-- Navbar -->
+  <nav class="navbar">
+    <div class="container">
+      <a href="/index.html" class="navbar-brand">
+        <span>✈️</span> WanderLust
+      </a>
+      <div class="nav-links" id="main-nav"></div>
+      <button class="hamburger" onclick="document.getElementById('main-nav').classList.toggle('show')">☰</button>
+    </div>
+  </nav>
+
+  <!-- Hero -->
+  <section class="hero">
+    <div class="container">
+      <div class="hero-badge">🌍 Trusted by 50,000+ Travelers</div>
+      <h1>Discover Your Next<br><span class="gradient-text">Adventure</span></h1>
+      <p>Explore handpicked destinations around the world. Book unforgettable experiences with just a few clicks.</p>
+      <div class="search-bar">
+        <input type="text" id="search-input" placeholder="Search destinations, cities, or experiences...">
+        <button onclick="searchDestinations()">🔍 Search</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Destinations -->
+  <section class="page-content" style="padding-top: 20px;">
+    <div class="container">
+      <div class="section-header">
+        <h2>Popular Destinations</h2>
+        <p>Handpicked places that will take your breath away</p>
+      </div>
+      <div id="destinations-grid" class="card-grid">
+        <div class="spinner"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container">
+      <p>© 2026 WanderLust Travel. All rights reserved. | Built for Hackathon 🚀</p>
+    </div>
+  </footer>
+
+  <script src="/js/api.js"></script>
+  <script>
+    async function loadDestinations(search = '') {
+      const grid = document.getElementById('destinations-grid');
+      try {
+        let url = '/destinations';
+        if (search) url += `?search=${encodeURIComponent(search)}`;
+        const destinations = await apiFetch(url);
+
+        if (destinations.length === 0) {
+          grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="icon">🏝️</div><p>No destinations found. Try a different search.</p></div>`;
+          return;
+        }
+
+        grid.innerHTML = destinations.map(d => `
+          <div class="card" onclick="window.location.href='/destination.html?id=${d.id}'" style="cursor:pointer">
+            <div class="card-image-wrapper">
+              <img class="card-image" src="${d.image_url}" alt="${d.name}" loading="lazy"
+                   onerror="this.src='https://images.unsplash.com/photo-1488646953014-85cb44e25828?w=800'">
+              <div class="card-badge">${d.available_slots} slots left</div>
+            </div>
+            <div class="card-body">
+              <div class="card-location">📍 ${d.location || 'Worldwide'}</div>
+              <h3 class="card-title">${d.name}</h3>
+              <p class="card-desc">${d.description}</p>
+              <div class="card-footer">
+                <div class="card-price">${formatPrice(d.price_per_person)} <span>/ person</span></div>
+                <div class="card-rating">${renderStars(d.rating)} ${d.rating}</div>
+              </div>
+            </div>
+          </div>
+        `).join('');
+      } catch (err) {
+        grid.innerHTML = `<div class="alert alert-error" style="grid-column:1/-1">Failed to load destinations: ${err.message}</div>`;
+      }
+    }
+
+    function searchDestinations() {
+      const q = document.getElementById('search-input').value.trim();
+      loadDestinations(q);
+    }
+
+    document.getElementById('search-input').addEventListener('keydown', e => {
+      if (e.key === 'Enter') searchDestinations();
+    });
+
+    loadDestinations();
+  </script>
+</body>
+</html>
